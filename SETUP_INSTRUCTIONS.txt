@@ -1,0 +1,282 @@
+# Flask Survey App - Setup Instructions
+
+## Project Structure
+```
+survey_app/
+├── app.py
+├── templates/
+│   └── index.html
+└── text.txt
+```
+
+## Local Development Setup (Windows/Linux/Mac)
+
+### 1. Install Python and Flask
+
+**On Linux (Ubuntu/Debian):**
+```bash
+# Update package list
+sudo apt update
+
+# Install Python 3 and pip
+sudo apt install python3 python3-pip -y
+
+# Install Flask
+pip3 install flask
+```
+
+**On Windows:**
+```powershell
+# Install Flask (Python should already be installed)
+pip install flask
+```
+
+### 2. Run the App Manually
+
+Navigate to the project directory and run:
+
+```bash
+cd survey_app
+python3 app.py
+```
+
+Or on Windows:
+```powershell
+cd survey_app
+python app.py
+```
+
+The app will be accessible at:
+- Local: `http://localhost:5000`
+- Network: `http://<your-ip>:5000`
+
+---
+
+## Production Deployment on Linux VPS
+
+### Option 1: Quick Production Setup with Gunicorn
+
+#### Step 1: Install Dependencies
+```bash
+# Install Python, pip, and virtualenv
+sudo apt update
+sudo apt install python3 python3-pip python3-venv -y
+
+# Create a virtual environment
+cd /path/to/survey_app
+python3 -m venv venv
+source venv/bin/activate
+
+# Install Flask and Gunicorn
+pip install flask gunicorn
+```
+
+#### Step 2: Test with Gunicorn
+```bash
+# Run with Gunicorn (4 worker processes)
+gunicorn --bind 0.0.0.0:5000 --workers 4 app:app
+```
+
+#### Step 3: Create a Systemd Service (Auto-start on boot)
+
+Create a service file:
+```bash
+sudo nano /etc/systemd/system/survey-app.service
+```
+
+Add the following content:
+```ini
+[Unit]
+Description=Flask Survey App
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/path/to/survey_app
+Environment="PATH=/path/to/survey_app/venv/bin"
+ExecStart=/path/to/survey_app/venv/bin/gunicorn --bind 0.0.0.0:5000 --workers 4 app:app
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**Replace `/path/to/survey_app` with your actual path!**
+
+Enable and start the service:
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable survey-app
+sudo systemctl start survey-app
+sudo systemctl status survey-app
+```
+
+---
+
+### Option 2: Full Production Setup with Nginx + Gunicorn
+
+#### Step 1: Install Nginx
+```bash
+sudo apt install nginx -y
+```
+
+#### Step 2: Configure Nginx
+
+Create a new Nginx configuration:
+```bash
+sudo nano /etc/nginx/sites-available/survey-app
+```
+
+Add the following configuration:
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;  # Replace with your domain or server IP
+
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Optional: Increase client max body size if needed
+    client_max_body_size 10M;
+}
+```
+
+Enable the site:
+```bash
+sudo ln -s /etc/nginx/sites-available/survey-app /etc/nginx/sites-enabled/
+sudo nginx -t  # Test configuration
+sudo systemctl restart nginx
+```
+
+#### Step 3: Update Gunicorn to bind to localhost
+
+Modify the systemd service file:
+```bash
+sudo nano /etc/systemd/system/survey-app.service
+```
+
+Change the ExecStart line to:
+```ini
+ExecStart=/path/to/survey_app/venv/bin/gunicorn --bind 127.0.0.1:5000 --workers 4 app:app
+```
+
+Restart the service:
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart survey-app
+```
+
+#### Step 4: Configure Firewall
+```bash
+# Allow HTTP and HTTPS
+sudo ufw allow 'Nginx Full'
+sudo ufw enable
+```
+
+---
+
+## Optional: Enable HTTPS with Let's Encrypt
+
+```bash
+# Install Certbot
+sudo apt install certbot python3-certbot-nginx -y
+
+# Obtain and install certificate
+sudo certbot --nginx -d your-domain.com
+
+# Auto-renewal is configured automatically
+# Test renewal with:
+sudo certbot renew --dry-run
+```
+
+---
+
+## Managing the Application
+
+### Start/Stop/Restart the service:
+```bash
+sudo systemctl start survey-app
+sudo systemctl stop survey-app
+sudo systemctl restart survey-app
+```
+
+### View logs:
+```bash
+# Application logs
+sudo journalctl -u survey-app -f
+
+# Nginx logs
+sudo tail -f /var/log/nginx/access.log
+sudo tail -f /var/log/nginx/error.log
+```
+
+### View survey responses:
+```bash
+cat /path/to/survey_app/text.txt
+```
+
+---
+
+## Security Recommendations
+
+1. **Set proper file permissions:**
+   ```bash
+   sudo chown -R www-data:www-data /path/to/survey_app
+   sudo chmod 755 /path/to/survey_app
+   sudo chmod 644 /path/to/survey_app/text.txt
+   ```
+
+2. **Disable debug mode in production:**
+   In `app.py`, change:
+   ```python
+   app.run(host='0.0.0.0', port=5000, debug=False)
+   ```
+
+3. **Add rate limiting** to prevent spam submissions
+
+4. **Backup the text.txt file regularly:**
+   ```bash
+   # Add to crontab for daily backups
+   0 2 * * * cp /path/to/survey_app/text.txt /path/to/backups/text_$(date +\%Y\%m\%d).txt
+   ```
+
+---
+
+## Troubleshooting
+
+**App not starting:**
+- Check logs: `sudo journalctl -u survey-app -n 50`
+- Ensure virtual environment is activated
+- Verify all dependencies are installed
+
+**Can't access from external network:**
+- Check firewall settings: `sudo ufw status`
+- Ensure the correct port is open
+- Verify Nginx is running: `sudo systemctl status nginx`
+
+**Permission errors with text.txt:**
+- Ensure proper ownership: `sudo chown www-data:www-data text.txt`
+- Check write permissions: `ls -l text.txt`
+
+---
+
+## Quick Reference Commands
+
+```bash
+# Check if app is running
+sudo systemctl status survey-app
+
+# Restart after code changes
+sudo systemctl restart survey-app
+
+# View recent submissions
+tail -n 50 /path/to/survey_app/text.txt
+
+# Monitor real-time submissions
+tail -f /path/to/survey_app/text.txt
+```

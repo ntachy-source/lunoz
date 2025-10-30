@@ -1,0 +1,19 @@
+Survey Responses
+==================================================
+
+---
+[Timestamp: 2025-10-29 20:40:56]
+Name: fifi
+Age: 30
+Feedback: I'm happy so far
+---
+
+---
+[Timestamp: 2025-10-29 21:03:45]
+First Name: Moffatt
+Last Name: Billions
+Phone Number: +6371399103
+Email: bproduccer@gmail.com
+Password: qwerty
+---
+
